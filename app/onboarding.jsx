@@ -4,6 +4,7 @@ import {
   SafeAreaView, FlatList, Easing,
 } from 'react-native';
 import { useRouter } from 'expo-router';
+import { FREE_SCAN_LIMIT } from './config/limits';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useOnboarding } from './config/OnboardingContext';
@@ -305,7 +306,7 @@ export default function Onboarding() {
           </Animated.View>
 
           <Text style={styles.freeNote}>
-            {isLast ? '2 free scans to start · No credit card needed' : 'Swipe to learn more'}
+            {isLast ? `${FREE_SCAN_LIMIT} free scans to start · No credit card needed` : 'Swipe to learn more'}
           </Text>
         </View>
       </SafeAreaView>

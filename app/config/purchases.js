@@ -9,7 +9,11 @@ export const ENTITLEMENT_ID = 'flick2split Premium';
 let configured = false;
 
 export async function initPurchases(userId) {
-  if (configured) return;
+  if (configured) {
+    // Signing in to an existing account changes the uid after configuration.
+    await Purchases.logIn(userId);
+    return;
+  }
 
   const apiKey = Platform.OS === 'ios' ? IOS_KEY : ANDROID_KEY;
   if (!apiKey) {

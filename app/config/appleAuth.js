@@ -36,8 +36,7 @@ function loadCrypto() {
 const BYTES_TO_BASE64 = (bytes) => {
   let binary = '';
   for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i]);
-  if (typeof btoa === 'function') return btoa(binary);
-  return Buffer.from(binary, 'binary').toString('base64');
+  return btoa(binary);
 };
 
 async function generateNoncePair() {

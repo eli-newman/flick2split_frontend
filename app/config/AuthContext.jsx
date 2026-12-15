@@ -2,6 +2,7 @@ import { createContext, useContext, useState, useEffect } from 'react';
 import { onAuthStateChanged, signInAnonymously } from 'firebase/auth';
 import { doc, onSnapshot, setDoc, serverTimestamp } from 'firebase/firestore';
 import { auth, db } from './firebase';
+import { initPurchases } from './purchases';
 
 const AuthContext = createContext(null);
 
@@ -18,7 +19,11 @@ export function AuthProvider({ children }) {
   useEffect(() => {
     const unsubscribeAuth = onAuthStateChanged(auth, (firebaseUser) => {
       if (firebaseUser) {
-        setUser(firebaseUser);
+        // Purchases must be keyed to the Firebase uid so the RevenueCat webhook
+        // updates the right user document.
+        initPurchases(firebaseUser.uid)
+          .catch((e) => console.warn('RevenueCat init failed:', e.message))
+          .finally(() => setUser(firebaseUser));
       } else {
         // Auto sign-in anonymously so users can use the app without creating an account
         signInAnonymously(auth).catch((e) => {

@@ -1,5 +1,6 @@
 import { Text, View, TouchableOpacity, StyleSheet, Image, Alert, Dimensions, ActivityIndicator, Modal, Animated } from "react-native";
 import { useState, useEffect, useRef } from "react";
+import { FREE_SCAN_LIMIT } from './config/limits';
 import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -198,23 +199,6 @@ export default function Index() {
     return resetState;
   }, []);
 
-  // Request permissions on mount
-  useEffect(() => {
-    (async () => {
-      try {
-        const [camera, media] = await Promise.all([
-          ImagePicker.requestCameraPermissionsAsync(),
-          ImagePicker.requestMediaLibraryPermissionsAsync()
-        ]);
-
-        if (camera.status !== 'granted' || media.status !== 'granted') {
-          alert('Sorry, we need permissions to make this work!');
-        }
-      } catch (error) {
-        console.log(error);
-      }
-    })();
-  }, []);
 
   /**
    * Handles image capture/selection errors
@@ -240,6 +224,13 @@ export default function Index() {
   const takePhoto = async () => {
     setupImageCapture();
     try {
+      // Ask only when the camera is actually needed. The photo library picker needs no permission.
+      const camera = await ImagePicker.requestCameraPermissionsAsync();
+      if (camera.status !== 'granted') {
+        Alert.alert('Camera access is off', 'Turn it on in Settings, or choose a photo from your gallery.');
+        setButtonState("idle");
+        return;
+      }
       const result = await ImagePicker.launchCameraAsync({
         mediaTypes: ['images'],
         allowsEditing: false,
@@ -298,7 +289,7 @@ export default function Index() {
     if (userProfile && !userProfile.isPremium) {
       const freeScansUsed = userProfile.freeScansUsed || 0;
       const scanCredits = userProfile.scanCredits || 0;
-      if (freeScansUsed >= 2 && scanCredits <= 0) {
+      if (freeScansUsed >= FREE_SCAN_LIMIT && scanCredits <= 0) {
         logEvent(user?.uid, 'paywall_redirect', { trigger: 'scan_limit_pre', free_scans_used: freeScansUsed });
         router.push({ pathname: '/paywall', params: { trigger: 'scan_limit_pre' } });
         return;
@@ -346,6 +337,12 @@ export default function Index() {
         router.push({ pathname: '/paywall', params: { trigger: 'scan_limit_server' } });
         setButtonState("idle");
         return;
+      } else if (error.message?.includes('temporarily unavailable')) {
+        Alert.alert(
+          "Scanning Unavailable",
+          "Receipt scanning is temporarily unavailable. Please try again later, or use \"Enter Manually\".",
+          [{ text: "OK" }]
+        );
       } else if (
         error.message?.includes('network') ||
         error.message?.includes('Network') ||
@@ -474,7 +471,7 @@ export default function Index() {
 
                 <View style={styles.helpSection}>
                   <Text style={styles.helpSectionTitle}>4. No Internet?</Text>
-                  <Text style={styles.helpText}>If you don't have service/wifi, use the "Enter Manually" option to input bill details yourself.</Text>
+                  <Text style={styles.helpText}>If you don&apos;t have service/wifi, use the &quot;Enter Manually&quot; option to input bill details yourself.</Text>
                 </View>
 
                 <TouchableOpacity 
@@ -618,7 +615,7 @@ export default function Index() {
                 {userProfile && !userProfile.isPremium && (() => {
                   const freeScansUsed = userProfile.freeScansUsed || 0;
                   const scanCredits = userProfile.scanCredits || 0;
-                  const freeRemaining = Math.max(0, 2 - freeScansUsed);
+                  const freeRemaining = Math.max(0, FREE_SCAN_LIMIT - freeScansUsed);
 
                   let statusText;
                   if (freeRemaining > 0) {
@@ -629,33 +626,11 @@ export default function Index() {
                     statusText = 'No scans remaining';
                   }
 
-                  const showUpsell = freeRemaining <= 1;
-
                   return (
-                    <>
-                      <View style={styles.scanCounter}>
-                        <Ionicons name="scan-outline" size={14} color="rgba(255,255,255,0.85)" />
-                        <Text style={styles.scanCounterText}>{statusText}</Text>
-                      </View>
-                      {showUpsell && (
-                        <TouchableOpacity
-                          style={styles.upsellBanner}
-                          onPress={() => {
-                            logEvent(user?.uid, 'paywall_redirect', { trigger: 'upsell_banner' });
-                            router.push({ pathname: '/paywall', params: { trigger: 'upsell_banner' } });
-                          }}
-                          activeOpacity={0.8}
-                        >
-                          <Ionicons name="star" size={14} color="#FFDF00" />
-                          <Text style={styles.upsellBannerText}>
-                            {freeRemaining === 0 && scanCredits <= 0
-                              ? 'No scans left — Upgrade or buy a scan'
-                              : '1 free scan left — Upgrade for unlimited'}
-                          </Text>
-                          <Ionicons name="chevron-forward" size={14} color="#FFDF00" />
-                        </TouchableOpacity>
-                      )}
-                    </>
+                    <View style={styles.scanCounter}>
+                      <Ionicons name="scan-outline" size={14} color="rgba(255,255,255,0.85)" />
+                      <Text style={styles.scanCounterText}>{statusText}</Text>
+                    </View>
                   );
                 })()}
                 
@@ -1009,25 +984,6 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     marginLeft: 6,
-  },
-  upsellBanner: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    backgroundColor: 'rgba(255, 223, 0, 0.15)',
-    borderWidth: 1,
-    borderColor: 'rgba(255, 223, 0, 0.5)',
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    borderRadius: 20,
-    marginBottom: 15,
-  },
-  upsellBannerText: {
-    color: '#FFDF00',
-    fontSize: 13,
-    fontWeight: '600',
-    flex: 1,
-    textAlign: 'center',
-    marginHorizontal: 6,
   },
   manualInputButton: {
     paddingVertical: 12,

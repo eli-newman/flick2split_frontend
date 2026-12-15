@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { FREE_SCAN_LIMIT } from './config/limits';
 import {
   View,
   Text,
@@ -65,7 +66,7 @@ export default function Settings() {
   const scanInfo = (() => {
     if (!userProfile) return { text: '0 free scans remaining' };
     if (userProfile.isPremium) return { text: 'Premium' };
-    const freeRemaining = Math.max(0, 2 - (userProfile.freeScansUsed || 0));
+    const freeRemaining = Math.max(0, FREE_SCAN_LIMIT - (userProfile.freeScansUsed || 0));
     const credits = userProfile.scanCredits || 0;
     if (freeRemaining > 0) return { text: `${freeRemaining} free scan${freeRemaining !== 1 ? 's' : ''} remaining` };
     if (credits > 0) return { text: `${credits} scan credit${credits !== 1 ? 's' : ''}` };
@@ -245,7 +246,7 @@ export default function Settings() {
     const random = await Crypto.getRandomBytesAsync(32);
     let raw = '';
     for (let i = 0; i < random.length; i++) raw += String.fromCharCode(random[i]);
-    const rawNonce = (typeof btoa === 'function' ? btoa(raw) : Buffer.from(raw, 'binary').toString('base64'))
+    const rawNonce = btoa(raw)
       .replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
     const hashedNonce = await Crypto.digestStringAsync(
       Crypto.CryptoDigestAlgorithm.SHA256,

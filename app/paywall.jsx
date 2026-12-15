@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { FREE_SCAN_LIMIT } from './config/limits';
 import {
   Text, View, TouchableOpacity, StyleSheet, ActivityIndicator, Alert, ScrollView, Linking, SafeAreaView,
 } from 'react-native';
@@ -236,7 +237,7 @@ export default function Paywall() {
             </View>
             <Text style={styles.headerTitle}>Upgrade to Premium</Text>
             <Text style={styles.headerSubtitle}>
-              You&apos;ve used your 2 free scans.{'\n'}
+              You&apos;ve used your {FREE_SCAN_LIMIT} free scans.{'\n'}
               Go unlimited or buy scans as you go!
             </Text>
           </View>

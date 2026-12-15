@@ -15,7 +15,7 @@ const HelpModal = ({ visible, onClose }) => {
           
           <View style={styles.helpSection}>
             <Text style={styles.helpSectionTitle}>1. Enter Names</Text>
-            <Text style={styles.helpText}>Start by entering each person's name who shared the bill.</Text>
+            <Text style={styles.helpText}>Start by entering each person&apos;s name who shared the bill.</Text>
           </View>
 
           <View style={styles.helpSection}>
@@ -30,7 +30,7 @@ const HelpModal = ({ visible, onClose }) => {
 
           <View style={styles.helpSection}>
             <Text style={styles.helpSectionTitle}>4. Repeat for Everyone</Text>
-            <Text style={styles.helpText}>Confirm each person's items and repeat until all items are assigned.</Text>
+            <Text style={styles.helpText}>Confirm each person&apos;s items and repeat until all items are assigned.</Text>
           </View>
 
           <TouchableOpacity 

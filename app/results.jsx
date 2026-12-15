@@ -1,9 +1,8 @@
 import React, { useEffect, useState, useRef } from 'react';
-import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform, Modal, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform, Modal, SafeAreaView, Share } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
-import * as Sharing from 'expo-sharing';
 import { LinearGradient } from 'expo-linear-gradient';
 
 import { useAuth } from './config/AuthContext';
@@ -97,7 +96,8 @@ export default function Results() {
 
   const calculateSubtotal = (items) => {
     return items.reduce((sum, item) => {
-      return sum + (parseFloat(item.price) || 0) * (parseInt(item.quantity) || 1);
+      // item.price is the line total for all units, as printed on the receipt.
+      return sum + (parseFloat(item.price) || 0);
     }, 0);
   };
 
@@ -289,13 +289,7 @@ export default function Results() {
       // Create a summary from the current bill instead of undefined previousGuests
       const billSummary = `Bill Summary\n\nSubtotal: ${formatCurrency(bill.subtotal || 0)}\nTax: ${formatCurrency(bill.tax || 0)}\nTip: ${formatCurrency(bill.tip || 0)}\nTotal: ${formatCurrency(bill.total || 0)}\n\nItems:\n${bill.items.map(item => `- ${item.name}: ${formatCurrency(item.price)}`).join('\n')}`;
       
-      // Use proper sharing API for React Native
-      await Sharing.shareAsync(
-        Platform.OS === 'web' 
-          ? URL.createObjectURL(new Blob([billSummary], { type: 'text/plain' }))
-          : `data:text/plain;base64,${Buffer.from(billSummary).toString('base64')}`,
-        { mimeType: 'text/plain', dialogTitle: 'Share Bill Summary' }
-      );
+      await Share.share({ message: billSummary });
     } catch (error) {
       console.error('Error sharing:', error);
       Alert.alert("Error", "Failed to share bill summary");
@@ -373,7 +367,7 @@ export default function Results() {
 
                 <View style={styles.helpSection}>
                   <Text style={styles.helpSectionTitle}>2. Confirm Items</Text>
-                  <Text style={styles.helpText}>After reviewing, tap "Confirm Items" to proceed to the next step.</Text>
+                  <Text style={styles.helpText}>After reviewing, tap &quot;Confirm Items&quot; to proceed to the next step.</Text>
                 </View>
 
                 <View style={styles.helpSection}>
