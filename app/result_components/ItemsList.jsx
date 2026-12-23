@@ -222,10 +222,19 @@ export const ItemsList = ({
         </View>
       )}
       <View style={styles.itemsContainer}>
+        {/* Same column layout as each item row (name / qty / price / cup / trash),
+            so the labels always sit over their columns on any screen width. */}
         <View style={styles.itemHeader}>
-          <Text style={[styles.itemHeaderText, styles.itemNameHeader]}>Item</Text>
-          <Text style={[styles.itemHeaderText, styles.itemQuantityHeader]}>Qty</Text>
-          <Text style={[styles.itemHeaderText, styles.itemPriceHeader]}>Price</Text>
+          <View style={styles.nameWrapper}>
+            <Text style={[styles.itemHeaderText, styles.itemNameHeader]}>Item</Text>
+          </View>
+          <View style={styles.quantityWrapper}>
+            <Text style={[styles.itemHeaderText, styles.itemQuantityHeader]}>Qty</Text>
+          </View>
+          <View style={styles.priceWrapper}>
+            <Text style={[styles.itemHeaderText, styles.itemPriceHeader]}>Price</Text>
+          </View>
+          {toggleItemDrink && <View style={styles.drinkHeaderSpacer} />}
           {!itemsConfirmed && <View style={styles.actionHeader} />}
         </View>
         
@@ -255,7 +264,15 @@ export const ItemsList = ({
                     style={styles.nameContainer}
                     onPress={() => !itemsConfirmed && setEditingName(index)}
                   >
-                    <Text style={styles.itemName}>{item.name}</Text>
+                    <Text
+                      style={styles.itemName}
+                      // One line, shrinking to fit, so long names never break mid-word.
+                      numberOfLines={1}
+                      adjustsFontSizeToFit
+                      minimumFontScale={0.7}
+                    >
+                      {item.name}
+                    </Text>
                   </TouchableOpacity>
                 )}
               </View>
@@ -443,29 +460,35 @@ const styles = StyleSheet.create({
   },
   itemHeader: {
     flexDirection: 'row',
-    paddingBottom: 10,
+    alignItems: 'flex-end',
+    // Matches itemRow: 16pt padding + 1pt border on each side.
+    paddingHorizontal: 17,
+    paddingBottom: 8,
     borderBottomWidth: 1,
     borderBottomColor: 'rgba(255, 255, 255, 0.2)',
     marginBottom: 10,
-    position: 'relative',
-    height: 30,
   },
   itemHeaderText: {
-    position: 'absolute',
     fontWeight: '600',
     color: 'rgba(255, 255, 255, 0.8)',
   },
   itemNameHeader: {
-    left: 16,
+    textAlign: 'left',
   },
   itemQuantityHeader: {
-    left: '50%',
+    textAlign: 'center',
   },
   itemPriceHeader: {
-    right: 50,
+    // Price numbers are right-aligned inside the price box with 10pt padding.
+    textAlign: 'right',
+    paddingRight: 10,
+  },
+  drinkHeaderSpacer: {
+    width: 26,
+    marginRight: 6,
   },
   actionHeader: {
-    width: 30,
+    width: 20,
   },
   itemRow: {
     flexDirection: 'row',
