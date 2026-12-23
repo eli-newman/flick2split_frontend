@@ -19,6 +19,8 @@ const SIGN_IN_SLIDE = {
   subtitle: 'Sign in to keep your receipts and splits across devices. Optional — you can always sign in later from Settings.',
   color: '#4CDE80',
   gradient: ['rgba(76,222,128,0.35)', 'rgba(76,222,128,0.05)'],
+  video: require('../assets/onboarding/signin.mp4'),
+  poster: require('../assets/onboarding/signin-poster.png'),
 };
 
 function socialMessageFor(e) {
@@ -34,7 +36,7 @@ function socialMessageFor(e) {
   return map[code] || 'Sign-in failed. Please try again, or tap Maybe later.';
 }
 
-const { width, height } = Dimensions.get('window');
+const { width } = Dimensions.get('window');
 
 // The mascot clips are baked as full-screen 720x1600 backgrounds: the scene fills the
 // top, then fades smoothly to one flat colour (#593FE6, measured from the encoded
@@ -72,55 +74,6 @@ const SLIDES = [
   },
 ];
 
-function BackgroundOrbs() {
-  const orb1 = useRef(new Animated.Value(0)).current;
-  const orb2 = useRef(new Animated.Value(0)).current;
-  const orb3 = useRef(new Animated.Value(0)).current;
-
-  useEffect(() => {
-    const loop = (val, duration) =>
-      Animated.loop(
-        Animated.sequence([
-          Animated.timing(val, { toValue: 1, duration, useNativeDriver: true, easing: Easing.inOut(Easing.sin) }),
-          Animated.timing(val, { toValue: 0, duration, useNativeDriver: true, easing: Easing.inOut(Easing.sin) }),
-        ])
-      ).start();
-    loop(orb1, 14000);
-    loop(orb2, 18000);
-    loop(orb3, 22000);
-  }, [orb1, orb2, orb3]);
-
-  const o1 = {
-    transform: [
-      { translateX: orb1.interpolate({ inputRange: [0, 1], outputRange: [-40, 60] }) },
-      { translateY: orb1.interpolate({ inputRange: [0, 1], outputRange: [0, 80] }) },
-      { scale: orb1.interpolate({ inputRange: [0, 1], outputRange: [1, 1.25] }) },
-    ],
-  };
-  const o2 = {
-    transform: [
-      { translateX: orb2.interpolate({ inputRange: [0, 1], outputRange: [60, -50] }) },
-      { translateY: orb2.interpolate({ inputRange: [0, 1], outputRange: [-30, 70] }) },
-      { scale: orb2.interpolate({ inputRange: [0, 1], outputRange: [1.15, 0.95] }) },
-    ],
-  };
-  const o3 = {
-    transform: [
-      { translateX: orb3.interpolate({ inputRange: [0, 1], outputRange: [-30, 50] }) },
-      { translateY: orb3.interpolate({ inputRange: [0, 1], outputRange: [40, -40] }) },
-      { scale: orb3.interpolate({ inputRange: [0, 1], outputRange: [1, 1.2] }) },
-    ],
-  };
-
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Animated.View style={[styles.orb, styles.orbA, o1]} />
-      <Animated.View style={[styles.orb, styles.orbB, o2]} />
-      <Animated.View style={[styles.orb, styles.orbC, o3]} />
-    </View>
-  );
-}
-
 // Small muted, looping, autoplaying mascot clip. The poster (first frame) sits
 // underneath so the slide never flashes blank before the video is ready.
 function MascotLoop({ video, poster, playing }) {
@@ -155,32 +108,34 @@ function MascotLoop({ video, poster, playing }) {
 }
 
 // Full-screen mascot backgrounds behind the slides. Each one crossfades with the
-// swipe (scrollX), so moving between slides stays smooth. The last (sign-in) slide
-// crossfades back to the original gradient and orbs.
+// swipe (scrollX), so moving between slides stays smooth. All four slides,
+// including the optional sign-in slide, use the same seamless treatment.
 function MascotBackdrops({ slides, scrollX, currentIndex, screenFocused, appActive }) {
   const last = slides.length - 1;
-  const mascotOpacity = scrollX.interpolate({
-    inputRange: [(last - 1) * width, last * width],
-    outputRange: [1, 0],
-    extrapolate: 'clamp',
-  });
   return (
     <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: MASCOT_FLAT }]}>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: mascotOpacity }]}>
         {slides.map((slide, index) => {
           if (!slide.video) return null;
-          const opacity =
-            index === 0
-              ? scrollX.interpolate({
-                  inputRange: [0, width],
-                  outputRange: [1, 0],
-                  extrapolate: 'clamp',
-                })
-              : scrollX.interpolate({
-                  inputRange: [(index - 1) * width, index * width, (index + 1) * width],
-                  outputRange: [0, 1, 0],
-                  extrapolate: 'clamp',
-                });
+          let opacity;
+          if (index === 0) {
+            opacity = scrollX.interpolate({
+              inputRange: [0, width],
+              outputRange: [1, 0],
+              extrapolate: 'clamp',
+            });
+          } else if (index === last) {
+            opacity = scrollX.interpolate({
+              inputRange: [(index - 1) * width, index * width],
+              outputRange: [0, 1],
+              extrapolate: 'clamp',
+            });
+          } else {
+            opacity = scrollX.interpolate({
+              inputRange: [(index - 1) * width, index * width, (index + 1) * width],
+              outputRange: [0, 1, 0],
+              extrapolate: 'clamp',
+            });
+          }
           return (
             <Animated.View key={'bg-' + index} style={[StyleSheet.absoluteFill, { opacity }]}>
               <MascotLoop
@@ -191,16 +146,6 @@ function MascotBackdrops({ slides, scrollX, currentIndex, screenFocused, appActi
             </Animated.View>
           );
         })}
-      </Animated.View>
-      <Animated.View style={[StyleSheet.absoluteFill, { opacity: Animated.subtract(1, mascotOpacity) }]}>
-        <LinearGradient
-          colors={['#2A36B8', '#5B42E8', '#7451FB', '#8360FF']}
-          start={{ x: 0, y: 0 }}
-          end={{ x: 1, y: 1 }}
-          style={StyleSheet.absoluteFill}
-        />
-        <BackgroundOrbs />
-      </Animated.View>
     </View>
   );
 }
@@ -580,35 +525,10 @@ export default function Onboarding() {
   );
 }
 
-const ORB_SIZE = Math.max(width, height) * 0.7;
 
 const styles = StyleSheet.create({
   gradient: { flex: 1 },
   safeArea: { flex: 1 },
-  orb: {
-    position: 'absolute',
-    width: ORB_SIZE,
-    height: ORB_SIZE,
-    borderRadius: ORB_SIZE / 2,
-    opacity: 0.35,
-  },
-  orbA: {
-    backgroundColor: '#A88BFF',
-    top: -ORB_SIZE * 0.4,
-    left: -ORB_SIZE * 0.3,
-  },
-  orbB: {
-    backgroundColor: '#5B42E8',
-    bottom: -ORB_SIZE * 0.45,
-    right: -ORB_SIZE * 0.35,
-  },
-  orbC: {
-    backgroundColor: '#FF8FA3',
-    top: height * 0.25,
-    right: -ORB_SIZE * 0.5,
-    opacity: 0.18,
-  },
-
   topRow: {
     flexDirection: 'row',
     justifyContent: 'space-between',
