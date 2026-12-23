@@ -55,7 +55,6 @@ export default function Results() {
   const [editingTipAmount, setEditingTipAmount] = useState(false);
   const [hasTipInteraction, setHasTipInteraction] = useState(false);
   const [itemsConfirmed, setItemsConfirmed] = useState(false);
-  const [backPressCount, setBackPressCount] = useState(0);
   const [splitComplete, setSplitComplete] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
 
@@ -270,9 +269,9 @@ export default function Results() {
   };
 
   const handleBackPress = () => {
-    if (backPressCount === 0) {
-      setBackPressCount(1);
-      setTimeout(() => setBackPressCount(0), 2000);
+    // Go back to the screen that opened this receipt (e.g. History or home).
+    if (router.canGoBack()) {
+      router.back();
     } else {
       router.replace("/");
     }
