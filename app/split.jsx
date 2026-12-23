@@ -12,8 +12,7 @@ import {
   Share,
   Animated,
   Easing,
-  SafeAreaView,
-  Switch
+  SafeAreaView
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -29,6 +28,7 @@ import { collection, addDoc, setDoc, doc, updateDoc, serverTimestamp } from 'fir
 import { db } from './config/firebase';
 import { maybePromptForReview } from './utils/reviewPrompt';
 import { computeGuestShares, billHasDrinks, isDrinkItem } from './utils/drinkTip';
+import { DrinkTipBadge } from './result_components/DrinkTipBadge';
 
 // Import custom components
 import Header from './split_components/Header';
@@ -78,7 +78,11 @@ export default function SplitBill() {
   const restoredRef = useRef(false);
 
   // "No tip on drinks": ON by default. Only matters when the bill has drinks.
-  const [noTipOnDrinks, setNoTipOnDrinks] = useState(true);
+  // Set on the Add Tip card (results screen) and passed in billData. Default ON.
+  const [noTipOnDrinks] = useState(() => {
+    if (!params.billData) return true;
+    try { return JSON.parse(params.billData)?.noTipOnDrinks !== false; } catch { return true; }
+  });
   // Firestore doc ids of the saved split, so later toggle/drink edits can update it
   const savedSplitRef = useRef(null);
 
@@ -461,16 +465,6 @@ export default function SplitBill() {
   const recomputeGuests = (guests, bill, excludeDrinks, allAssigned) =>
     computeGuestShares(guests, bill, { noTipOnDrinks: excludeDrinks, allAssigned });
 
-  const handleToggleNoTipOnDrinks = (value) => {
-    setNoTipOnDrinks(value);
-    if (previousGuests.length > 0) {
-      const updated = recomputeGuests(previousGuests, billData, value, splitComplete);
-      setPreviousGuests(updated);
-      if (splitComplete) syncSavedSplit(updated, billData);
-    }
-    logEvent(user?.uid, 'no_tip_on_drinks_toggled', { enabled: value });
-  };
-
   // Flip the drink flag on an item (and all its copies/split parts).
   const toggleItemDrink = (item) => {
     const key = item.originalId;
@@ -624,27 +618,10 @@ export default function SplitBill() {
           />
 
           <ScrollView style={styles.content}>
-            {hasDrinks && (billData.tip || 0) > 0 && (
-              <View style={styles.drinkToggleCard}>
-                <View style={styles.drinkToggleTextWrap}>
-                  <View style={styles.drinkToggleTitleRow}>
-                    <Ionicons name="cafe" size={18} color="#3442C6" style={styles.drinkToggleIcon} />
-                    <Text style={styles.drinkToggleTitle}>No tip on drinks</Text>
-                  </View>
-                  <Text style={styles.drinkToggleSubtitle}>
-                    {noTipOnDrinks
-                      ? 'Tip is split by food only. Tap the cup on an item to mark or unmark a drink.'
-                      : 'Tip is split across everything, drinks included.'}
-                  </Text>
-                </View>
-                <Switch
-                  value={noTipOnDrinks}
-                  onValueChange={handleToggleNoTipOnDrinks}
-                  trackColor={{ false: '#D1D5DB', true: '#4CDE80' }}
-                  thumbColor="#FFFFFF"
-                  ios_backgroundColor="#D1D5DB"
-                  accessibilityLabel="No tip on drinks"
-                />
+            {hasDrinks && noTipOnDrinks && (billData.tip || 0) > 0 && (
+              // Read-only: the "No tip on drinks" switch lives in the Add Tip card.
+              <View style={styles.drinkNoteCard}>
+                <DrinkTipBadge variant="light" />
               </View>
             )}
 
@@ -739,6 +716,13 @@ export default function SplitBill() {
 }
 
 const styles = StyleSheet.create({
+  drinkNoteCard: {
+    backgroundColor: 'white',
+    borderRadius: 16,
+    paddingVertical: 10,
+    paddingHorizontal: 14,
+    marginBottom: 14,
+  },
   drinkToggleCard: {
     backgroundColor: 'white',
     borderRadius: 16,

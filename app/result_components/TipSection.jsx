@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { View, Text, StyleSheet, TouchableOpacity, TextInput } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
+import { Switch } from 'react-native';
+import { DrinkTipBadge } from './DrinkTipBadge';
 
 /**
  * TipSection component for handling tip calculations and selection
@@ -13,7 +15,10 @@ export const TipSection = ({
   formatCurrency,
   selectTipPercent,
   handleCustomTipChange,
-  onTipSelect
+  onTipSelect,
+  showDrinksOption = false,
+  noTipOnDrinks = true,
+  onToggleNoTipOnDrinks
 }) => {
   // Local state to track the text input value before converting to number
   const [localTipText, setLocalTipText] = useState(bill.tip?.toString() || "0");
@@ -200,6 +205,33 @@ export const TipSection = ({
         ) : null}
       </View>
       
+      {showDrinksOption && (
+        <View style={styles.drinksSection}>
+          <View style={styles.drinksRow}>
+            <View style={styles.drinksTextWrap}>
+              <View style={styles.drinksTitleRow}>
+                <Ionicons name="cafe-outline" size={16} color="white" style={styles.drinksIcon} />
+                <Text style={styles.drinksTitle}>No tip on drinks</Text>
+              </View>
+              <Text style={styles.drinksSubtitle}>
+                {noTipOnDrinks
+                  ? 'When you split by item, tip is shared by food only.'
+                  : 'Tip is shared across everything, drinks included.'}
+              </Text>
+            </View>
+            <Switch
+              value={noTipOnDrinks}
+              onValueChange={onToggleNoTipOnDrinks}
+              trackColor={{ false: 'rgba(255, 255, 255, 0.3)', true: '#4CDE80' }}
+              thumbColor="#FFFFFF"
+              ios_backgroundColor="rgba(255, 255, 255, 0.3)"
+              accessibilityLabel="No tip on drinks"
+            />
+          </View>
+          {noTipOnDrinks && <DrinkTipBadge style={styles.drinksBadge} />}
+        </View>
+      )}
+
       {(selectedTipPercent !== null || bill.tip > 0) && (
         <View style={styles.tipSummary}>
           <Text style={styles.tipCalculationText}>
@@ -219,6 +251,43 @@ export const TipSection = ({
 export default TipSection;
 
 const styles = StyleSheet.create({
+  drinksSection: {
+    marginTop: 4,
+    marginBottom: 6,
+    paddingTop: 14,
+    borderTopWidth: 1,
+    borderTopColor: 'rgba(255, 255, 255, 0.2)',
+  },
+  drinksRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  drinksTextWrap: {
+    flex: 1,
+    marginRight: 12,
+  },
+  drinksTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  drinksIcon: {
+    marginRight: 6,
+  },
+  drinksTitle: {
+    color: 'white',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  drinksSubtitle: {
+    color: 'rgba(255, 255, 255, 0.75)',
+    fontSize: 12,
+    marginTop: 3,
+    lineHeight: 16,
+  },
+  drinksBadge: {
+    marginTop: 10,
+  },
   card: {
     backgroundColor: "rgba(255, 255, 255, 0.1)",
     borderRadius: 20,

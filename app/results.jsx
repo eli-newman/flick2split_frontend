@@ -7,7 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { useAuth } from './config/AuthContext';
 import { logEvent } from './utils/analytics';
-import { normalizeDrinkFlag } from './utils/drinkTip';
+import { normalizeDrinkFlag, billHasDrinks } from './utils/drinkTip';
 
 // Import modularized components
 import { ItemsList } from './result_components/ItemsList';
@@ -58,6 +58,10 @@ export default function Results() {
   const [itemsConfirmed, setItemsConfirmed] = useState(false);
   const [splitComplete, setSplitComplete] = useState(false);
   const [helpVisible, setHelpVisible] = useState(false);
+  // "No tip on drinks": ON by default. Carried to the split screen in billData.
+  const [noTipOnDrinks, setNoTipOnDrinks] = useState(
+    processedInitialBill?.noTipOnDrinks !== false
+  );
 
   // Handle missing bill data
   if (!bill) {
@@ -232,7 +236,8 @@ export default function Results() {
       tax: parseFloat(bill.tax) || 0,
       tip: parseFloat(bill.tip) || 0,
       total: parseFloat(bill.total),
-      currency_symbol: bill.currency_symbol || '$'
+      currency_symbol: bill.currency_symbol || '$',
+      noTipOnDrinks
     };
 
     router.push({
@@ -253,7 +258,8 @@ export default function Results() {
       tax: parseFloat(bill.tax) || 0,
       tip: parseFloat(bill.tip) || 0,
       total: parseFloat(bill.total),
-      currency_symbol: bill.currency_symbol || '$'
+      currency_symbol: bill.currency_symbol || '$',
+      noTipOnDrinks
     };
 
     router.push({
@@ -271,7 +277,8 @@ export default function Results() {
       tax: parseFloat(bill.tax) || 0,
       tip: parseFloat(bill.tip) || 0,
       total: parseFloat(bill.total),
-      currency_symbol: bill.currency_symbol || '$'
+      currency_symbol: bill.currency_symbol || '$',
+      noTipOnDrinks
     };
 
     router.push({
@@ -438,6 +445,9 @@ export default function Results() {
                 formatCurrency={formatCurrency}
                 selectTipPercent={selectTipPercent}
                 handleCustomTipChange={handleCustomTipChange}
+                showDrinksOption={billHasDrinks(bill.items)}
+                noTipOnDrinks={noTipOnDrinks}
+                onToggleNoTipOnDrinks={setNoTipOnDrinks}
                 onTipSelect={() => {
                   // No automatic scrolling - let users scroll manually
                 }}
