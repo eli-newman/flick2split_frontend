@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, Dimensions, Animated,
-  SafeAreaView, FlatList, Easing, Platform, ActivityIndicator,
+  SafeAreaView, FlatList, Easing, Platform, ActivityIndicator, Image,
+  AppState,
 } from 'react-native';
-import { useRouter } from 'expo-router';
+import { useRouter, useFocusEffect } from 'expo-router';
+import { VideoView, useVideoPlayer } from 'expo-video';
 import { FREE_SCAN_LIMIT } from './config/limits';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
@@ -34,6 +36,12 @@ function socialMessageFor(e) {
 
 const { width, height } = Dimensions.get('window');
 
+// Square mascot clips (cropped from the 3:4 source videos). Keep them clear of the
+// title, subtitle, dots and button on small screens.
+const MASCOT_SIZE = Math.round(
+  Math.min(width - 56, 340, Math.max(200, height - 500))
+);
+
 const SLIDES = [
   {
     icon: 'camera-outline',
@@ -41,6 +49,8 @@ const SLIDES = [
     subtitle: 'Point your camera at any restaurant bill. Our AI reads every item, tax, and tip in seconds.',
     color: '#4CDE80',
     gradient: ['rgba(76,222,128,0.35)', 'rgba(76,222,128,0.05)'],
+    video: require('../assets/onboarding/snap.mp4'),
+    poster: require('../assets/onboarding/snap-poster.png'),
   },
   {
     icon: 'sparkles',
@@ -48,6 +58,8 @@ const SLIDES = [
     subtitle: 'Every item is automatically extracted. Edit anything that looks off before splitting.',
     color: '#FFDF00',
     gradient: ['rgba(255,223,0,0.35)', 'rgba(255,223,0,0.05)'],
+    video: require('../assets/onboarding/read.mp4'),
+    poster: require('../assets/onboarding/read-poster.png'),
   },
   {
     icon: 'people',
@@ -55,6 +67,8 @@ const SLIDES = [
     subtitle: 'Tap who ordered what. Everyone gets an exact total with a Venmo button to pay instantly.',
     color: '#FF6B6B',
     gradient: ['rgba(255,107,107,0.35)', 'rgba(255,107,107,0.05)'],
+    video: require('../assets/onboarding/split.mp4'),
+    poster: require('../assets/onboarding/split-poster.png'),
   },
 ];
 
@@ -107,7 +121,40 @@ function BackgroundOrbs() {
   );
 }
 
-function Slide({ slide, index, scrollX }) {
+// Small muted, looping, autoplaying mascot clip. The poster (first frame) sits
+// underneath so the slide never flashes blank before the video is ready.
+function MascotLoop({ video, poster, playing }) {
+  const player = useVideoPlayer(video, (p) => {
+    p.loop = true;
+    p.muted = true;
+    p.audioMixingMode = 'mixWithOthers';
+  });
+
+  useEffect(() => {
+    try {
+      if (playing) player.play();
+      else player.pause();
+    } catch {
+      // Player may already be released while unmounting.
+    }
+  }, [player, playing]);
+
+  return (
+    <View style={styles.mascotWrap} pointerEvents="none">
+      <Image source={poster} style={styles.mascotMedia} resizeMode="cover" />
+      <VideoView
+        player={player}
+        style={[styles.mascotMedia, StyleSheet.absoluteFill]}
+        contentFit="cover"
+        nativeControls={false}
+        allowsPictureInPicture={false}
+        playsInline
+      />
+    </View>
+  );
+}
+
+function Slide({ slide, index, scrollX, active = false }) {
   const inputRange = [(index - 1) * width, index * width, (index + 1) * width];
 
   const iconScale = scrollX.interpolate({
@@ -159,6 +206,41 @@ function Slide({ slide, index, scrollX }) {
     opacity: halo.interpolate({ inputRange: [0, 1], outputRange: [0.45, 0.1] }),
     transform: [{ scale: halo.interpolate({ inputRange: [0, 1], outputRange: [1.1, 1.4] }) }],
   };
+
+  if (slide.video) {
+    return (
+      <View style={styles.slide}>
+        <Animated.View
+          style={[
+            styles.mascotOuter,
+            {
+              opacity: iconOpacity,
+              transform: [{ scale: iconScale }],
+            },
+          ]}
+        >
+          <MascotLoop video={slide.video} poster={slide.poster} playing={active} />
+        </Animated.View>
+
+        <Animated.Text
+          style={[
+            styles.title,
+            { opacity: textOpacity, transform: [{ translateY: titleTranslate }] },
+          ]}
+        >
+          {slide.title}
+        </Animated.Text>
+        <Animated.Text
+          style={[
+            styles.subtitle,
+            { opacity: textOpacity, transform: [{ translateY: subtitleTranslate }] },
+          ]}
+        >
+          {slide.subtitle}
+        </Animated.Text>
+      </View>
+    );
+  }
 
   return (
     <View style={styles.slide}>
@@ -240,6 +322,20 @@ export default function Onboarding() {
   const [authError, setAuthError] = useState('');
   const [appleAvailable, setAppleAvailable] = useState(false);
   const [googleAvailable, setGoogleAvailable] = useState(false);
+  const [screenFocused, setScreenFocused] = useState(true);
+  const [appActive, setAppActive] = useState(AppState.currentState !== 'background');
+
+  // Pause the mascot clips while onboarding is not the focused screen or the app is backgrounded.
+  useFocusEffect(
+    useCallback(() => {
+      setScreenFocused(true);
+      return () => setScreenFocused(false);
+    }, [])
+  );
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => setAppActive(state === 'active'));
+    return () => sub.remove();
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -338,8 +434,14 @@ export default function Onboarding() {
           showsHorizontalScrollIndicator={false}
           bounces={false}
           renderItem={({ item, index }) => (
-            <Slide slide={item} index={index} scrollX={scrollX} />
+            <Slide
+              slide={item}
+              index={index}
+              scrollX={scrollX}
+              active={index === currentIndex && screenFocused && appActive}
+            />
           )}
+          extraData={[currentIndex, screenFocused, appActive]}
           onScroll={Animated.event(
             [{ nativeEvent: { contentOffset: { x: scrollX } } }],
             { useNativeDriver: false }
@@ -503,6 +605,22 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     paddingHorizontal: 32,
+  },
+  mascotOuter: {
+    marginBottom: 32,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  mascotWrap: {
+    width: MASCOT_SIZE,
+    height: MASCOT_SIZE,
+    borderRadius: Math.round(MASCOT_SIZE * 0.12),
+    overflow: 'hidden',
+    backgroundColor: '#5B42E8',
+  },
+  mascotMedia: {
+    width: '100%',
+    height: '100%',
   },
   iconWrap: {
     width: 220,
