@@ -7,6 +7,7 @@ import { LinearGradient } from 'expo-linear-gradient';
 
 import { useAuth } from './config/AuthContext';
 import { logEvent } from './utils/analytics';
+import { normalizeDrinkFlag } from './utils/drinkTip';
 
 // Import modularized components
 import { ItemsList } from './result_components/ItemsList';
@@ -34,7 +35,7 @@ export default function Results() {
   // Process initial bill data to ensure prices are numbers
   const processedInitialBill = initialBill ? {
     ...initialBill,
-    items: initialBill.items.map(item => ({
+    items: initialBill.items.map(item => normalizeDrinkFlag({
       ...item,
       quantity: parseInt(item.quantity) || 1,
       price: parseFloat(item.price) || 0
@@ -193,13 +194,26 @@ export default function Results() {
   };
 
   /**
+   * Flip whether an item is a drink (drinks can be excluded from tip on the split screen)
+   */
+  const toggleItemDrink = (index) => {
+    setBill(prev => {
+      const updatedItems = [...prev.items];
+      const next = !(updatedItems[index]?.is_drink === true);
+      updatedItems[index] = { ...updatedItems[index], is_drink: next };
+      return { ...prev, items: updatedItems };
+    });
+  };
+
+  /**
    * Item management functions
    */
   const addNewItem = () => {
     const newItem = { 
       name: "", 
       quantity: 1, 
-      price: 0 
+      price: 0,
+      is_drink: false
     };
     setBill(prev => ({
       ...prev,
@@ -412,6 +426,7 @@ export default function Results() {
               updateItemQuantity={updateItemQuantity}
               addNewItem={addNewItem}
               onConfirmScroll={scrollToTipSection}
+              toggleItemDrink={toggleItemDrink}
             />
             
             {itemsConfirmed ? (

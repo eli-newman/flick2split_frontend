@@ -22,7 +22,8 @@ export const ItemsList = ({
   updateItemPrice,
   updateItemQuantity,
   addNewItem,
-  onConfirmScroll
+  onConfirmScroll,
+  toggleItemDrink
 }) => {
   // Track confirmation state
   const [confirmationState, setConfirmationState] = useState(0); // 0: not started, 1: first press, 2: confirmed
@@ -214,6 +215,12 @@ export const ItemsList = ({
   return (
     <View style={styles.card}>
       <Text style={styles.sectionTitle}>Receipt Items</Text>
+      {toggleItemDrink && bill.items?.some(i => i.is_drink === true) && (
+        <View style={styles.drinkHint}>
+          <Ionicons name="cafe" size={13} color="rgba(255, 255, 255, 0.85)" />
+          <Text style={styles.drinkHintText}>Drinks are marked with a cup. Tap the cup to change it.</Text>
+        </View>
+      )}
       <View style={styles.itemsContainer}>
         <View style={styles.itemHeader}>
           <Text style={[styles.itemHeaderText, styles.itemNameHeader]}>Item</Text>
@@ -323,6 +330,23 @@ export const ItemsList = ({
                 )}
               </View>
 
+              {toggleItemDrink && (
+                <TouchableOpacity
+                  style={[styles.drinkButton, item.is_drink === true && styles.drinkButtonActive]}
+                  onPress={() => toggleItemDrink(index)}
+                  hitSlop={{ top: 6, bottom: 6, left: 4, right: 4 }}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.is_drink === true ? (item.name + ' is a drink. Tap to mark as food.') : ('Mark ' + item.name + ' as a drink')}
+                  accessibilityState={{ selected: item.is_drink === true }}
+                >
+                  <Ionicons
+                    name={item.is_drink === true ? 'cafe' : 'cafe-outline'}
+                    size={15}
+                    color={item.is_drink === true ? '#FFFFFF' : '#9AA0C3'}
+                  />
+                </TouchableOpacity>
+              )}
+
               {!itemsConfirmed && (
                 <TouchableOpacity
                   style={styles.trashButton}
@@ -402,6 +426,17 @@ const styles = StyleSheet.create({
     marginBottom: 15,
     marginTop: 3,
     
+  },
+  drinkHint: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    marginTop: -6,
+    marginBottom: 10,
+  },
+  drinkHintText: {
+    color: 'rgba(255, 255, 255, 0.85)',
+    fontSize: 12,
+    marginLeft: 5,
   },
   itemsContainer: {
     marginBottom: 10,
@@ -530,6 +565,21 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(52, 66, 198, 0.05)',
     fontSize: 15,
     fontFamily: 'Menlo',
+  },
+  drinkButton: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(52, 66, 198, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 66, 198, 0.18)',
+    marginRight: 6,
+  },
+  drinkButtonActive: {
+    backgroundColor: '#3442C6',
+    borderColor: '#3442C6',
   },
   trashButton: {
     width: 20,

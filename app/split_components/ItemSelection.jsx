@@ -9,7 +9,8 @@ const ItemSelection = ({
   onItemSelect,
   onSplitItem,
   onConfirm,
-  formatCurrency
+  formatCurrency,
+  onToggleDrink
 }) => {
   const [selectionError, setSelectionError] = useState('');
 
@@ -50,6 +51,22 @@ const ItemSelection = ({
               onPress={() => onItemSelect(item.id)}
             >
               <View style={styles.itemNameContainer}>
+                {onToggleDrink && (
+                  <TouchableOpacity
+                    style={[styles.drinkButton, item.is_drink === true && styles.drinkButtonActive]}
+                    onPress={() => onToggleDrink(item)}
+                    hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                    accessibilityRole="button"
+                    accessibilityLabel={item.is_drink === true ? (item.name + ' is a drink. Tap to mark as food.') : ('Mark ' + item.name + ' as a drink')}
+                    accessibilityState={{ selected: item.is_drink === true }}
+                  >
+                    <Ionicons
+                      name={item.is_drink === true ? 'cafe' : 'cafe-outline'}
+                      size={15}
+                      color={item.is_drink === true ? '#FFFFFF' : '#A0A4B8'}
+                    />
+                  </TouchableOpacity>
+                )}
                 <Text style={styles.itemName}>{item.name}</Text>
                 {selectedItems.some(i => i.id === item.id) && (
                   <Ionicons name="checkmark-circle" size={18} color="#4CDE80" style={styles.checkmark} />
@@ -135,6 +152,21 @@ const styles = StyleSheet.create({
     flex: 2,
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  drinkButton: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    backgroundColor: 'rgba(52, 66, 198, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 66, 198, 0.15)',
+    marginRight: 8,
+  },
+  drinkButtonActive: {
+    backgroundColor: '#3442C6',
+    borderColor: '#3442C6',
   },
   itemName: {
     color: '#333',

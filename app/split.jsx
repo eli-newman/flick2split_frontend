@@ -12,7 +12,8 @@ import {
   Share,
   Animated,
   Easing,
-  SafeAreaView
+  SafeAreaView,
+  Switch
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import { useLocalSearchParams, useRouter } from 'expo-router';
@@ -24,9 +25,10 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useAuth } from './config/AuthContext';
 import { useRequireAuth } from './auth/SignUpSheetContext';
 import { logEvent } from './utils/analytics';
-import { collection, addDoc, setDoc, doc, serverTimestamp } from 'firebase/firestore';
+import { collection, addDoc, setDoc, doc, updateDoc, serverTimestamp } from 'firebase/firestore';
 import { db } from './config/firebase';
 import { maybePromptForReview } from './utils/reviewPrompt';
+import { computeGuestShares, billHasDrinks, isDrinkItem } from './utils/drinkTip';
 
 // Import custom components
 import Header from './split_components/Header';
@@ -74,6 +76,11 @@ export default function SplitBill() {
   
   // Track whether state was restored from AsyncStorage
   const restoredRef = useRef(false);
+
+  // "No tip on drinks": ON by default. Only matters when the bill has drinks.
+  const [noTipOnDrinks, setNoTipOnDrinks] = useState(true);
+  // Firestore doc ids of the saved split, so later toggle/drink edits can update it
+  const savedSplitRef = useRef(null);
 
   // Add animation values
   const celebrationScale = useRef(new Animated.Value(0)).current;
@@ -195,6 +202,7 @@ export default function SplitBill() {
         for (let i = 0; i < quantity; i++) {
           expandedItems.push({
             ...item,
+            is_drink: isDrinkItem(item),
             id: `item-${index}-${i}`,
             originalId: `item-${index}`,
             isSplit: false,
@@ -313,31 +321,25 @@ export default function SplitBill() {
       return;
     }
     
-    // Get guest's portion of the bill
-    const guestSubtotal = calculateSubtotal(selectedItems);
-    const proportion = guestSubtotal / billData.subtotal;
-    
-    // Calculate guest's share of tax and tip
-    const proportionalTip = billData.tip * proportion;
-    const proportionalTax = billData.tax * proportion;
-    const guestTotal = guestSubtotal + proportionalTip + proportionalTax;
-    
-    // Create guest entry with their items and costs
+    // Create guest entry with their items; shares are computed for everyone below
     const newGuest = {
       name: guestName,
       items: selectedItems,
-      subtotal: guestSubtotal,
-      tip: proportionalTip,
-      tax: proportionalTax,
-      total: guestTotal
     };
     
     // Add guest to list and update available items
-    const updatedGuests = [...previousGuests, newGuest];
-    setPreviousGuests(updatedGuests);
     const remainingItems = availableItems.filter(
       item => !selectedItems.some(selected => selected.id === item.id)
     );
+    const allAssigned = remainingItems.length === 0;
+
+    // Tax is proportional to each guest's subtotal. Tip is proportional to each
+    // guest's non-drink items when "No tip on drinks" is on and the bill has drinks.
+    const updatedGuests = computeGuestShares([...previousGuests, newGuest], billData, {
+      noTipOnDrinks,
+      allAssigned,
+    });
+    setPreviousGuests(updatedGuests);
 
     // Log split_started on first guest
     if (previousGuests.length === 0) {
@@ -361,7 +363,7 @@ export default function SplitBill() {
             subtotal: g.subtotal,
             tax: g.tax,
             tip: g.tip,
-            items: g.items.map(i => ({ name: i.name, price: i.price })),
+            items: g.items.map(i => ({ name: i.name, price: i.price, is_drink: isDrinkItem(i) })),
           }));
 
           const docRef = await addDoc(collection(db, 'users', user.uid, 'splits'), {
@@ -376,6 +378,7 @@ export default function SplitBill() {
 
           const newSplitId = docRef.id;
           setSplitId(newSplitId);
+          savedSplitRef.current = { id: newSplitId, uid: user.uid };
 
           // Write public summary (world-readable) for shareable guest link
           await setDoc(doc(db, 'publicSplits', newSplitId), {
@@ -416,6 +419,77 @@ export default function SplitBill() {
     setGuestName('');
   };
   
+  // Does this bill have any drinks? (checks unassigned, selected and assigned items)
+  const [drinksDetected, setDrinksDetected] = useState(false);
+  useEffect(() => {
+    const found = billHasDrinks(availableItems) ||
+      billHasDrinks(selectedItems) ||
+      previousGuests.some(g => billHasDrinks(g.items));
+    if (found) setDrinksDetected(true);
+  }, [availableItems, selectedItems, previousGuests]);
+  // Stays visible once drinks were seen, so unmarking the last drink doesn't hide the toggle mid-split.
+  const hasDrinks = drinksDetected;
+  const splitComplete = availableItems.length === 0 && previousGuests.length > 0;
+
+  const buildGuestSnapshot = (guests) => guests.map(g => ({
+    name: g.name,
+    total: g.total,
+    subtotal: g.subtotal,
+    tax: g.tax,
+    tip: g.tip,
+    items: g.items.map(i => ({ name: i.name, price: i.price, is_drink: isDrinkItem(i) })),
+  }));
+
+  // If the split was already saved and the user then changes the toggle or a
+  // drink flag, keep the saved split (and its share link) in sync.
+  const syncSavedSplit = async (guests, bill) => {
+    const saved = savedSplitRef.current;
+    if (!saved || !guests.length) return;
+    try {
+      const guestSnapshot = buildGuestSnapshot(guests);
+      await updateDoc(doc(db, 'users', saved.uid, 'splits', saved.id), {
+        guests: guestSnapshot,
+        noTipOnDrinks: !!noTipOnDrinks && billHasDrinks(bill?.items),
+      });
+      await setDoc(doc(db, 'publicSplits', saved.id), { guests: guestSnapshot }, { merge: true });
+    } catch (e) {
+      console.warn('[split-save] Firestore update failed', { code: e?.code, message: e?.message });
+    }
+  };
+
+  // Recompute every guest's shares with a (possibly changed) bill or toggle.
+  const recomputeGuests = (guests, bill, excludeDrinks, allAssigned) =>
+    computeGuestShares(guests, bill, { noTipOnDrinks: excludeDrinks, allAssigned });
+
+  const handleToggleNoTipOnDrinks = (value) => {
+    setNoTipOnDrinks(value);
+    if (previousGuests.length > 0) {
+      const updated = recomputeGuests(previousGuests, billData, value, splitComplete);
+      setPreviousGuests(updated);
+      if (splitComplete) syncSavedSplit(updated, billData);
+    }
+    logEvent(user?.uid, 'no_tip_on_drinks_toggled', { enabled: value });
+  };
+
+  // Flip the drink flag on an item (and all its copies/split parts).
+  const toggleItemDrink = (item) => {
+    const key = item.originalId;
+    const next = !isDrinkItem(item);
+    const flip = (i) => (i.originalId === key ? { ...i, is_drink: next } : i);
+
+    setAvailableItems(prev => prev.map(flip));
+    setSelectedItems(prev => prev.map(flip));
+
+
+
+    if (previousGuests.length > 0) {
+      const flippedGuests = previousGuests.map(g => ({ ...g, items: (g.items || []).map(flip) }));
+      const updated = recomputeGuests(flippedGuests, billData, noTipOnDrinks, splitComplete);
+      setPreviousGuests(updated);
+      if (splitComplete) syncSavedSplit(updated, billData);
+    }
+  };
+
   const toggleGuestDetails = (index) => {
     if (expandedGuest === index) {
       setExpandedGuest(null);
@@ -550,6 +624,30 @@ export default function SplitBill() {
           />
 
           <ScrollView style={styles.content}>
+            {hasDrinks && (billData.tip || 0) > 0 && (
+              <View style={styles.drinkToggleCard}>
+                <View style={styles.drinkToggleTextWrap}>
+                  <View style={styles.drinkToggleTitleRow}>
+                    <Ionicons name="cafe" size={18} color="#3442C6" style={styles.drinkToggleIcon} />
+                    <Text style={styles.drinkToggleTitle}>No tip on drinks</Text>
+                  </View>
+                  <Text style={styles.drinkToggleSubtitle}>
+                    {noTipOnDrinks
+                      ? 'Tip is split by food only. Tap the cup on an item to mark or unmark a drink.'
+                      : 'Tip is split across everything, drinks included.'}
+                  </Text>
+                </View>
+                <Switch
+                  value={noTipOnDrinks}
+                  onValueChange={handleToggleNoTipOnDrinks}
+                  trackColor={{ false: '#D1D5DB', true: '#4CDE80' }}
+                  thumbColor="#FFFFFF"
+                  ios_backgroundColor="#D1D5DB"
+                  accessibilityLabel="No tip on drinks"
+                />
+              </View>
+            )}
+
             {availableItems.length > 0 ? (
               // Show guest name input or item selection only if there are items left
               showNameInput ? (
@@ -568,6 +666,7 @@ export default function SplitBill() {
                   onItemSelect={toggleItemSelection}
                   onSplitItem={openSplitModal}
                   onConfirm={confirmGuestItems}
+                  onToggleDrink={toggleItemDrink}
                   formatCurrency={(price) => formatCurrency(price)}
                 />
               )
@@ -601,6 +700,7 @@ export default function SplitBill() {
                 originalCurrency={originalCurrency}
                 targetCurrency={targetCurrency}
                 exchangeRate={exchangeRate}
+                onToggleDrink={toggleItemDrink}
               />
             )}
           </ScrollView>
@@ -639,6 +739,43 @@ export default function SplitBill() {
 }
 
 const styles = StyleSheet.create({
+  drinkToggleCard: {
+    backgroundColor: 'white',
+    borderRadius: 16,
+    paddingVertical: 12,
+    paddingHorizontal: 16,
+    marginBottom: 14,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.1,
+    shadowRadius: 8,
+    elevation: 5,
+  },
+  drinkToggleTextWrap: {
+    flex: 1,
+    marginRight: 12,
+  },
+  drinkToggleTitleRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+  },
+  drinkToggleIcon: {
+    marginRight: 6,
+  },
+  drinkToggleTitle: {
+    fontSize: 16,
+    fontWeight: '700',
+    color: '#3442C6',
+  },
+  drinkToggleSubtitle: {
+    fontSize: 12,
+    color: '#666',
+    marginTop: 3,
+    lineHeight: 16,
+  },
   safeArea: {
     flex: 1,
   },

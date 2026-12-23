@@ -11,7 +11,8 @@ const GuestSummary = ({
   formatCurrencyAmount, 
   originalCurrency, 
   targetCurrency, 
-  exchangeRate 
+  exchangeRate,
+  onToggleDrink
 }) => {
   
   // Get currency symbol from currency code
@@ -99,7 +100,25 @@ const GuestSummary = ({
             <View style={styles.guestDetails}>
               {guest.items.map((item, itemIndex) => (
                 <View key={itemIndex} style={styles.guestItemRow}>
-                  <Text style={styles.guestItemName}>{item.name}</Text>
+                  <View style={styles.guestItemNameWrap}>
+                    {onToggleDrink && (
+                      <TouchableOpacity
+                        style={[styles.drinkButton, item.is_drink === true && styles.drinkButtonActive]}
+                        onPress={() => onToggleDrink(item)}
+                        hitSlop={{ top: 8, bottom: 8, left: 6, right: 6 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={item.is_drink === true ? (item.name + ' is a drink. Tap to mark as food.') : ('Mark ' + item.name + ' as a drink')}
+                        accessibilityState={{ selected: item.is_drink === true }}
+                      >
+                        <Ionicons
+                          name={item.is_drink === true ? 'cafe' : 'cafe-outline'}
+                          size={13}
+                          color={item.is_drink === true ? '#FFFFFF' : '#A0A4B8'}
+                        />
+                      </TouchableOpacity>
+                    )}
+                    <Text style={styles.guestItemName}>{item.name}</Text>
+                  </View>
                   <Text style={styles.guestItemPrice}>
                     {formatOriginalAmount(item.price)}
                   </Text>
@@ -235,8 +254,29 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 6,
   },
+  guestItemNameWrap: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    flexShrink: 1,
+  },
+  drinkButton: {
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    backgroundColor: 'rgba(52, 66, 198, 0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    borderWidth: 1,
+    borderColor: 'rgba(52, 66, 198, 0.15)',
+    marginRight: 8,
+  },
+  drinkButtonActive: {
+    backgroundColor: '#3442C6',
+    borderColor: '#3442C6',
+  },
   guestItemName: {
     color: '#666',
+    flexShrink: 1,
   },
   guestItemPrice: {
     color: '#666',
