@@ -309,20 +309,29 @@ export default function Index() {
       const result = await processBill({ image: base64Image });
       const data = result.data;
 
-      // Validate response data
-      if (!data.bill?.items || !data.bill?.subtotal || isNaN(data.bill.subtotal) || data.bill.subtotal === 0) {
+      // Validate response data — accept any bill with items, falling back to
+      // summing item prices or using total when subtotal is missing or zero.
+      const items = data.bill?.items;
+      if (!Array.isArray(items) || items.length === 0) {
         throw new Error('Invalid bill data received');
       }
+      let subtotal = parseFloat(data.bill.subtotal);
+      if (isNaN(subtotal) || subtotal <= 0) {
+        const itemsSum = items.reduce((sum, item) => sum + (parseFloat(item.price) || 0), 0);
+        const totalFallback = parseFloat(data.bill.total) || 0;
+        subtotal = itemsSum > 0 ? itemsSum : totalFallback;
+      }
+      const normalizedBill = { ...data.bill, subtotal };
 
-      setResponseData(data);
+      setResponseData({ ...data, bill: normalizedBill });
       logEvent(user?.uid, 'bill_scanned', {
-        item_count: data.bill?.items?.length ?? 0,
-        has_tip: (data.bill?.tip || 0) > 0,
-        currency: data.bill?.currency || 'USD',
+        item_count: normalizedBill.items.length,
+        has_tip: (normalizedBill.tip || 0) > 0,
+        currency: normalizedBill.currency || 'USD',
       });
       router.push({
         pathname: '/results',
-        params: { bill: JSON.stringify(data.bill) }
+        params: { bill: JSON.stringify(normalizedBill) }
       });
 
       setButtonState("idle");
