@@ -1,13 +1,36 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   View, Text, TouchableOpacity, StyleSheet, Dimensions, Animated,
-  SafeAreaView, FlatList, Easing,
+  SafeAreaView, FlatList, Easing, Platform, ActivityIndicator,
 } from 'react-native';
 import { useRouter } from 'expo-router';
 import { FREE_SCAN_LIMIT } from './config/limits';
 import { Ionicons } from '@expo/vector-icons';
 import { LinearGradient } from 'expo-linear-gradient';
 import { useOnboarding } from './config/OnboardingContext';
+import { signInWithApple, isAppleAuthAvailable } from './config/appleAuth';
+import { signInWithGoogle, isGoogleAuthAvailable } from './config/googleAuth';
+
+const SIGN_IN_SLIDE = {
+  icon: 'cloud-done-outline',
+  title: 'Save your scans and history',
+  subtitle: 'Sign in to keep your receipts and splits across devices. Optional — you can always sign in later from Settings.',
+  color: '#4CDE80',
+  gradient: ['rgba(76,222,128,0.35)', 'rgba(76,222,128,0.05)'],
+};
+
+function socialMessageFor(e) {
+  const code = e?.code || '';
+  const map = {
+    'apple/unavailable': 'Sign in with Apple is not available on this device.',
+    'apple/credential-conflict': 'This Apple ID is already linked to another account.',
+    'google/unavailable': 'Sign in with Google is not available on this device.',
+    'google/credential-conflict': 'This Google account is already linked to another account.',
+    'google/no-id-token': "Google didn't return a token. Please try again.",
+    'auth/network-request-failed': 'Network error. Check your connection and try again.',
+  };
+  return map[code] || 'Sign-in failed. Please try again, or tap Maybe later.';
+}
 
 const { width, height } = Dimensions.get('window');
 
@@ -213,6 +236,24 @@ export default function Onboarding() {
   const listRef = useRef(null);
   const scrollX = useRef(new Animated.Value(0)).current;
   const [currentIndex, setCurrentIndex] = useState(0);
+  const [socialBusy, setSocialBusy] = useState(null); // 'apple' | 'google' | null
+  const [authError, setAuthError] = useState('');
+  const [appleAvailable, setAppleAvailable] = useState(false);
+  const [googleAvailable, setGoogleAvailable] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    isAppleAuthAvailable()
+      .then((ok) => { if (!cancelled) setAppleAvailable(!!ok && Platform.OS === 'ios'); })
+      .catch(() => {});
+    isGoogleAuthAvailable()
+      .then((ok) => { if (!cancelled) setGoogleAvailable(!!ok); })
+      .catch(() => {});
+    return () => { cancelled = true; };
+  }, []);
+
+  const slides = [...SLIDES, SIGN_IN_SLIDE];
+  const signInIndex = slides.length - 1;
 
   // Subtle button pulse
   const buttonScale = useRef(new Animated.Value(1)).current;
@@ -226,10 +267,33 @@ export default function Onboarding() {
   }, [buttonScale]);
 
   const goNext = () => {
-    if (currentIndex < SLIDES.length - 1) {
+    if (currentIndex < signInIndex) {
       listRef.current?.scrollToIndex({ index: currentIndex + 1, animated: true });
     } else {
       finish();
+    }
+  };
+
+  const handleSocial = async (provider) => {
+    setAuthError('');
+    setSocialBusy(provider);
+    try {
+      if (provider === 'apple') {
+        await signInWithApple();
+      } else {
+        await signInWithGoogle();
+      }
+      await finish();
+    } catch (e) {
+      const cancelled = e?.code === 'apple/cancelled' || e?.code === 'google/cancelled';
+      if (e?.code === 'apple/profile-write-failed' || e?.code === 'google/profile-write-failed') {
+        // The account is signed in; only the profile write failed. Continue.
+        await finish();
+        return;
+      }
+      if (!cancelled) setAuthError(socialMessageFor(e));
+    } finally {
+      setSocialBusy(null);
     }
   };
 
@@ -239,6 +303,7 @@ export default function Onboarding() {
   };
 
   const isLast = currentIndex === SLIDES.length - 1;
+  const onSignInStep = currentIndex === signInIndex;
 
   return (
     <LinearGradient
@@ -255,14 +320,18 @@ export default function Onboarding() {
             <Text style={styles.brandAccent}>2</Text>
             <Text style={styles.brand}>SPLIT</Text>
           </View>
-          <TouchableOpacity style={styles.skipButton} onPress={finish} hitSlop={12}>
-            <Text style={styles.skipText}>Skip</Text>
-          </TouchableOpacity>
+          {!onSignInStep ? (
+            <TouchableOpacity style={styles.skipButton} onPress={finish} hitSlop={12}>
+              <Text style={styles.skipText}>Skip</Text>
+            </TouchableOpacity>
+          ) : (
+            <View style={styles.skipButton} />
+          )}
         </View>
 
         <Animated.FlatList
           ref={listRef}
-          data={SLIDES}
+          data={slides}
           keyExtractor={(_, i) => `slide-${i}`}
           horizontal
           pagingEnabled
@@ -285,29 +354,82 @@ export default function Onboarding() {
 
         <View style={styles.bottom}>
           <View style={styles.dots}>
-            {SLIDES.map((_, i) => (
+            {slides.map((_, i) => (
               <Dot key={i} index={i} scrollX={scrollX} />
             ))}
           </View>
 
-          <Animated.View style={{ transform: [{ scale: buttonScale }], width: '100%' }}>
-            <TouchableOpacity style={styles.button} onPress={goNext} activeOpacity={0.85}>
-              <Text style={styles.buttonText}>
-                {isLast ? 'Get Started — Free' : 'Continue'}
-              </Text>
-              <View style={styles.buttonIconBubble}>
-                <Ionicons
-                  name={isLast ? 'arrow-forward' : 'chevron-forward'}
-                  size={18}
-                  color="white"
-                />
-              </View>
-            </TouchableOpacity>
-          </Animated.View>
+          {onSignInStep ? (
+            <View style={{ width: '100%' }}>
+              {appleAvailable && (
+                <TouchableOpacity
+                  style={[styles.appleButton, socialBusy === 'apple' && styles.buttonBusy]}
+                  onPress={() => handleSocial('apple')}
+                  disabled={!!socialBusy}
+                  activeOpacity={0.85}
+                >
+                  {socialBusy === 'apple' ? (
+                    <ActivityIndicator color="white" />
+                  ) : (
+                    <>
+                      <Ionicons name="logo-apple" size={20} color="white" style={{ marginRight: 8 }} />
+                      <Text style={styles.appleButtonText}>Continue with Apple</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
 
-          <Text style={styles.freeNote}>
-            {isLast ? `${FREE_SCAN_LIMIT} free scans a month · No credit card needed` : 'Swipe to learn more'}
-          </Text>
+              {googleAvailable && (
+                <TouchableOpacity
+                  style={[styles.googleButton, socialBusy === 'google' && styles.buttonBusy]}
+                  onPress={() => handleSocial('google')}
+                  disabled={!!socialBusy}
+                  activeOpacity={0.85}
+                >
+                  {socialBusy === 'google' ? (
+                    <ActivityIndicator color="#1F1F1F" />
+                  ) : (
+                    <>
+                      <Ionicons name="logo-google" size={20} color="#1F1F1F" style={{ marginRight: 8 }} />
+                      <Text style={styles.googleButtonText}>Continue with Google</Text>
+                    </>
+                  )}
+                </TouchableOpacity>
+              )}
+
+              {authError ? <Text style={styles.authError}>{authError}</Text> : null}
+
+              <TouchableOpacity
+                style={styles.maybeLaterButton}
+                onPress={finish}
+                disabled={!!socialBusy}
+                hitSlop={12}
+              >
+                <Text style={styles.maybeLaterText}>Maybe later</Text>
+              </TouchableOpacity>
+            </View>
+          ) : (
+            <Animated.View style={{ transform: [{ scale: buttonScale }], width: '100%' }}>
+              <TouchableOpacity style={styles.button} onPress={goNext} activeOpacity={0.85}>
+                <Text style={styles.buttonText}>
+                  {isLast ? 'Get Started — Free' : 'Continue'}
+                </Text>
+                <View style={styles.buttonIconBubble}>
+                  <Ionicons
+                    name={isLast ? 'arrow-forward' : 'chevron-forward'}
+                    size={18}
+                    color="white"
+                  />
+                </View>
+              </TouchableOpacity>
+            </Animated.View>
+          )}
+
+          {!onSignInStep && (
+            <Text style={styles.freeNote}>
+              {isLast ? `${FREE_SCAN_LIMIT} free scans a month · No credit card needed` : 'Swipe to learn more'}
+            </Text>
+          )}
         </View>
       </SafeAreaView>
     </LinearGradient>
@@ -480,6 +602,60 @@ const styles = StyleSheet.create({
     backgroundColor: '#3442C6',
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  appleButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'black',
+    borderRadius: 20,
+    paddingVertical: 18,
+    marginBottom: 12,
+    minHeight: 58,
+  },
+  appleButtonText: {
+    color: 'white',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  googleButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    backgroundColor: 'white',
+    borderRadius: 20,
+    paddingVertical: 18,
+    marginBottom: 12,
+    minHeight: 58,
+    shadowColor: '#000',
+    shadowOffset: { width: 0, height: 8 },
+    shadowOpacity: 0.25,
+    shadowRadius: 16,
+    elevation: 8,
+  },
+  googleButtonText: {
+    color: '#1F1F1F',
+    fontSize: 17,
+    fontWeight: '700',
+  },
+  buttonBusy: { opacity: 0.7 },
+  authError: {
+    color: '#FFD6D6',
+    fontSize: 14,
+    textAlign: 'center',
+    marginTop: 4,
+    marginBottom: 4,
+  },
+  maybeLaterButton: {
+    alignItems: 'center',
+    paddingVertical: 14,
+    marginTop: 4,
+  },
+  maybeLaterText: {
+    color: 'rgba(255,255,255,0.85)',
+    fontSize: 16,
+    fontWeight: '600',
+    textDecorationLine: 'underline',
   },
   freeNote: {
     marginTop: 14,
