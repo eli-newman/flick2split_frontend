@@ -44,6 +44,19 @@ const { width } = Dimensions.get('window');
 // also the page colour behind the title, dots and buttons, so there is no tile edge.
 const MASCOT_FLAT = '#593FE6';
 
+// On short phones (e.g. iPhone SE, 667pt tall) cover-cropping the full-screen sign-in
+// clip pushes the mascot's feet down to just above the title. There we gently squash
+// the sign-in backdrop vertically (max 8%), anchored at its top edge, so the feet
+// lift ~18pt while the cloud stays put. The clip's background is a horizontal-uniform
+// gradient that is flat #593FE6 below the scene, so the strip uncovered at the bottom
+// matches the page colour. Taller phones (>= 740pt) are unchanged.
+const { height: windowHeight } = Dimensions.get('window');
+const SIGNIN_SHORT_SQUASH = windowHeight < 740 ? Math.min(0.08, (740 - windowHeight) / 1040) : 0;
+const signInShortScreenStyle =
+  SIGNIN_SHORT_SQUASH > 0
+    ? { transform: [{ scaleY: 1 - SIGNIN_SHORT_SQUASH }], transformOrigin: 'top' }
+    : null;
+
 const SLIDES = [
   {
     icon: 'camera-outline',
@@ -76,7 +89,7 @@ const SLIDES = [
 
 // Small muted, looping, autoplaying mascot clip. The poster (first frame) sits
 // underneath so the slide never flashes blank before the video is ready.
-function MascotLoop({ video, poster, playing }) {
+function MascotLoop({ video, poster, playing, mediaTransform }) {
   const player = useVideoPlayer(video, (p) => {
     p.loop = true;
     p.muted = true;
@@ -94,10 +107,10 @@ function MascotLoop({ video, poster, playing }) {
 
   return (
     <View style={StyleSheet.absoluteFill} pointerEvents="none">
-      <Image source={poster} style={styles.mascotMedia} resizeMode="cover" />
+      <Image source={poster} style={[styles.mascotMedia, mediaTransform]} resizeMode="cover" />
       <VideoView
         player={player}
-        style={[styles.mascotMedia, StyleSheet.absoluteFill]}
+        style={[styles.mascotMedia, StyleSheet.absoluteFill, mediaTransform]}
         contentFit="cover"
         nativeControls={false}
         allowsPictureInPicture={false}
@@ -142,6 +155,9 @@ function MascotBackdrops({ slides, scrollX, currentIndex, screenFocused, appActi
                 video={slide.video}
                 poster={slide.poster}
                 playing={index === currentIndex && screenFocused && appActive}
+                mediaTransform={
+                  index === last ? signInShortScreenStyle : null
+                }
               />
             </Animated.View>
           );
