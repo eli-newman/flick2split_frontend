@@ -306,7 +306,7 @@ export default function Onboarding() {
           </Animated.View>
 
           <Text style={styles.freeNote}>
-            {isLast ? `${FREE_SCAN_LIMIT} free scans to start · No credit card needed` : 'Swipe to learn more'}
+            {isLast ? `${FREE_SCAN_LIMIT} free scans a month · No credit card needed` : 'Swipe to learn more'}
           </Text>
         </View>
       </SafeAreaView>

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { FREE_SCAN_LIMIT } from './config/limits';
+import { FREE_SCAN_LIMIT, getFreeScansUsedThisMonth } from './config/limits';
 import {
   View,
   Text,
@@ -66,11 +66,11 @@ export default function Settings() {
   const scanInfo = (() => {
     if (!userProfile) return { text: '0 free scans remaining' };
     if (userProfile.isPremium) return { text: 'Premium' };
-    const freeRemaining = Math.max(0, FREE_SCAN_LIMIT - (userProfile.freeScansUsed || 0));
+    const freeRemaining = Math.max(0, FREE_SCAN_LIMIT - getFreeScansUsedThisMonth(userProfile));
     const credits = userProfile.scanCredits || 0;
-    if (freeRemaining > 0) return { text: `${freeRemaining} free scan${freeRemaining !== 1 ? 's' : ''} remaining` };
+    if (freeRemaining > 0) return { text: `${freeRemaining} free scan${freeRemaining !== 1 ? 's' : ''} left this month` };
     if (credits > 0) return { text: `${credits} scan credit${credits !== 1 ? 's' : ''}` };
-    return { text: 'No scans remaining' };
+    return { text: '0 free scans left this month' };
   })();
 
   const handleEditVenmo = () => {
@@ -350,12 +350,6 @@ export default function Settings() {
 
             {/* Menu Items */}
             <View style={styles.menuCard}>
-              {!userProfile?.isPremium && !user?.isAnonymous && (
-                <MenuItem
-                  icon="diamond-outline"
-                  label="Upgrade to Premium"
-                  detail="Unlimited scans"
-                  onPress={() => router.push({ pathname: '/paywall', params: { trigger: 'settings' } })}
                   color="#FFDF00"
                 />
               )}

@@ -1,6 +1,6 @@
 import { Text, View, TouchableOpacity, StyleSheet, Image, Alert, Dimensions, ActivityIndicator, Modal, Animated } from "react-native";
 import { useState, useEffect, useRef } from "react";
-import { FREE_SCAN_LIMIT } from './config/limits';
+import { FREE_SCAN_LIMIT, getFreeScansUsedThisMonth } from './config/limits';
 import * as ImagePicker from 'expo-image-picker';
 import { StatusBar } from 'expo-status-bar';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -287,7 +287,7 @@ export default function Index() {
 
     // Client-side scan limit check — redirect to paywall if exceeded
     if (userProfile && !userProfile.isPremium) {
-      const freeScansUsed = userProfile.freeScansUsed || 0;
+      const freeScansUsed = getFreeScansUsedThisMonth(userProfile);
       const scanCredits = userProfile.scanCredits || 0;
       if (freeScansUsed >= FREE_SCAN_LIMIT && scanCredits <= 0) {
         logEvent(user?.uid, 'paywall_redirect', { trigger: 'scan_limit_pre', free_scans_used: freeScansUsed });
@@ -622,17 +622,17 @@ export default function Index() {
                 <Text style={styles.instructions}>Snap a photo of your bill or upload one</Text>
 
                 {userProfile && !userProfile.isPremium && (() => {
-                  const freeScansUsed = userProfile.freeScansUsed || 0;
+                  const freeScansUsed = getFreeScansUsedThisMonth(userProfile);
                   const scanCredits = userProfile.scanCredits || 0;
                   const freeRemaining = Math.max(0, FREE_SCAN_LIMIT - freeScansUsed);
 
                   let statusText;
                   if (freeRemaining > 0) {
-                    statusText = `${freeRemaining} free scan${freeRemaining !== 1 ? 's' : ''} remaining`;
+                    statusText = `${freeRemaining} free scan${freeRemaining !== 1 ? 's' : ''} left this month`;
                   } else if (scanCredits > 0) {
                     statusText = `${scanCredits} scan credit${scanCredits !== 1 ? 's' : ''} remaining`;
                   } else {
-                    statusText = 'No scans remaining';
+                    statusText = '0 free scans left this month';
                   }
 
                   return (
