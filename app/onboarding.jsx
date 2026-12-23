@@ -36,11 +36,11 @@ function socialMessageFor(e) {
 
 const { width, height } = Dimensions.get('window');
 
-// Square mascot clips (cropped from the 3:4 source videos). Keep them clear of the
-// title, subtitle, dots and button on small screens.
-const MASCOT_SIZE = Math.round(
-  Math.min(width - 56, 340, Math.max(200, height - 500))
-);
+// The mascot clips are baked as full-screen 720x1600 backgrounds: the scene fills the
+// top, then fades smoothly to one flat colour (#593FE6, measured from the encoded
+// files) from ~455pt to ~575pt on an 874pt-tall reference screen. That flat colour is
+// also the page colour behind the title, dots and buttons, so there is no tile edge.
+const MASCOT_FLAT = '#593FE6';
 
 const SLIDES = [
   {
@@ -140,7 +140,7 @@ function MascotLoop({ video, poster, playing }) {
   }, [player, playing]);
 
   return (
-    <View style={styles.mascotWrap} pointerEvents="none">
+    <View style={StyleSheet.absoluteFill} pointerEvents="none">
       <Image source={poster} style={styles.mascotMedia} resizeMode="cover" />
       <VideoView
         player={player}
@@ -150,6 +150,57 @@ function MascotLoop({ video, poster, playing }) {
         allowsPictureInPicture={false}
         playsInline
       />
+    </View>
+  );
+}
+
+// Full-screen mascot backgrounds behind the slides. Each one crossfades with the
+// swipe (scrollX), so moving between slides stays smooth. The last (sign-in) slide
+// crossfades back to the original gradient and orbs.
+function MascotBackdrops({ slides, scrollX, currentIndex, screenFocused, appActive }) {
+  const last = slides.length - 1;
+  const mascotOpacity = scrollX.interpolate({
+    inputRange: [(last - 1) * width, last * width],
+    outputRange: [1, 0],
+    extrapolate: 'clamp',
+  });
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: MASCOT_FLAT }]}>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: mascotOpacity }]}>
+        {slides.map((slide, index) => {
+          if (!slide.video) return null;
+          const opacity =
+            index === 0
+              ? scrollX.interpolate({
+                  inputRange: [0, width],
+                  outputRange: [1, 0],
+                  extrapolate: 'clamp',
+                })
+              : scrollX.interpolate({
+                  inputRange: [(index - 1) * width, index * width, (index + 1) * width],
+                  outputRange: [0, 1, 0],
+                  extrapolate: 'clamp',
+                });
+          return (
+            <Animated.View key={'bg-' + index} style={[StyleSheet.absoluteFill, { opacity }]}>
+              <MascotLoop
+                video={slide.video}
+                poster={slide.poster}
+                playing={index === currentIndex && screenFocused && appActive}
+              />
+            </Animated.View>
+          );
+        })}
+      </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, { opacity: Animated.subtract(1, mascotOpacity) }]}>
+        <LinearGradient
+          colors={['#2A36B8', '#5B42E8', '#7451FB', '#8360FF']}
+          start={{ x: 0, y: 0 }}
+          end={{ x: 1, y: 1 }}
+          style={StyleSheet.absoluteFill}
+        />
+        <BackgroundOrbs />
+      </Animated.View>
     </View>
   );
 }
@@ -208,20 +259,10 @@ function Slide({ slide, index, scrollX, active = false }) {
   };
 
   if (slide.video) {
+    // The mascot scene is drawn full-screen behind the list (MascotBackdrops);
+    // the slide itself only carries the text, anchored low on the flat area.
     return (
-      <View style={styles.slide}>
-        <Animated.View
-          style={[
-            styles.mascotOuter,
-            {
-              opacity: iconOpacity,
-              transform: [{ scale: iconScale }],
-            },
-          ]}
-        >
-          <MascotLoop video={slide.video} poster={slide.poster} playing={active} />
-        </Animated.View>
-
+      <View style={[styles.slide, styles.mascotSlide]}>
         <Animated.Text
           style={[
             styles.title,
@@ -402,13 +443,14 @@ export default function Onboarding() {
   const onSignInStep = currentIndex === signInIndex;
 
   return (
-    <LinearGradient
-      colors={['#2A36B8', '#5B42E8', '#7451FB', '#8360FF']}
-      start={{ x: 0, y: 0 }}
-      end={{ x: 1, y: 1 }}
-      style={styles.gradient}
-    >
-      <BackgroundOrbs />
+    <View style={[styles.gradient, { backgroundColor: MASCOT_FLAT }]}>
+      <MascotBackdrops
+        slides={slides}
+        scrollX={scrollX}
+        currentIndex={currentIndex}
+        screenFocused={screenFocused}
+        appActive={appActive}
+      />
       <SafeAreaView style={styles.safeArea}>
         <View style={styles.topRow}>
           <View style={styles.brandRow}>
@@ -534,7 +576,7 @@ export default function Onboarding() {
           )}
         </View>
       </SafeAreaView>
-    </LinearGradient>
+    </View>
   );
 }
 
@@ -606,17 +648,9 @@ const styles = StyleSheet.create({
     justifyContent: 'center',
     paddingHorizontal: 32,
   },
-  mascotOuter: {
-    marginBottom: 32,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mascotWrap: {
-    width: MASCOT_SIZE,
-    height: MASCOT_SIZE,
-    borderRadius: Math.round(MASCOT_SIZE * 0.12),
-    overflow: 'hidden',
-    backgroundColor: '#5B42E8',
+  mascotSlide: {
+    justifyContent: 'flex-end',
+    paddingBottom: 28,
   },
   mascotMedia: {
     width: '100%',
