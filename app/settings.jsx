@@ -350,9 +350,6 @@ export default function Settings() {
 
             {/* Menu Items */}
             <View style={styles.menuCard}>
-                  color="#FFDF00"
-                />
-              )}
               {userProfile?.isPremium && (
                 <MenuItem
                   icon="settings-outline"
